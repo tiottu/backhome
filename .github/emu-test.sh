@@ -45,7 +45,7 @@ adb emu geo fix 127.10 37.60; sleep 3
 tap "알림 켜기"; sleep 6; shot s3_toggled
 echo "after toggle, process:" >> "$OUT/steps.txt"; adb shell pidof $PKG >> "$OUT/steps.txt"
 sleep 20
-for i in 1 2 3 4; do adb emu geo fix 126.978 37.5719; sleep 25; done
+for i in 1 2 3 4 5 6 7 8 9 10; do adb emu geo fix 126.978 37.5719; sleep 20; done
 shot s4_near
 adb shell dumpsys notification --noredact > "$OUT/notif_all.txt"
 # 지도 화면: 열어서 사진을 찍고, 가운데를 눌러 핀을 꽂고, 저장한다

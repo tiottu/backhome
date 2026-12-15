@@ -74,7 +74,7 @@ public class WatchService extends Service implements LocationListener {
                 // 멀 때: 기지국·와이파이 위치는 1분마다, GPS 는 아주 드물게(3분) 같이 쓴다
                 // (기지국 위치가 안 오는 폰에서도 놓치지 않게)
                 if (net) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 60_000, 100, this);
-                if (gps) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 180_000, 200, this);
+                if (gps) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 120_000, 200, this);
             }
         } catch (SecurityException e) {
             finish(); // 위치 허용이 빠졌다
@@ -110,9 +110,9 @@ public class WatchService extends Service implements LocationListener {
             finish(); // 알렸으니 바로 끈다. 내일 시간대에 다시 시작한다
             return;
         }
-        // 3배 안으로 오면 촘촘히, 4배 밖이면 다시 드물게 (왔다 갔다 하지 않게 간격을 둔다)
-        if (!near && r[0] <= radius * 3f) register(true);
-        else if (near && r[0] > radius * 4f) register(false);
+        // 지하철은 1분에 1km 쯤 가므로 5배 안으로 오면 촘촘히, 6배 밖이면 다시 드물게 (간격을 둬서 왔다 갔다 하지 않게)
+        if (!near && r[0] <= radius * 5f) register(true);
+        else if (near && r[0] > radius * 6f) register(false);
     }
 
     private void finish() {

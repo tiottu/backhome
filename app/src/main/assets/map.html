@@ -17,7 +17,7 @@ html,body{margin:0;height:100%;overflow:hidden;font-family:sans-serif}
 <div id="hint">지도를 움직여 내릴 곳을 찾아서 눌러 주세요</div>
 <button class="b" style="top:8px" id="zi">+</button>
 <button class="b" style="top:62px" id="zo">&minus;</button>
-<div id="attr">&copy; OpenStreetMap</div>
+<div id="attr">&copy; OpenStreetMap &copy; CARTO</div>
 <div id="bar">
   <button id="here" style="background:#546e7a">현재 위치</button>
   <button id="save" style="background:#1565c0">여기로 저장</button>
@@ -43,7 +43,7 @@ function draw() {
     var im = imgs[id];
     if (!im) {
       im = new Image();
-      im.src = 'https://tile.openstreetmap.org/' + z + '/' + (((x % n) + n) % n) + '/' + y + '.png';
+      im.src = 'https://' + 'abcd'.charAt(Math.abs(x + y) % 4) + '.basemaps.cartocdn.com/rastertiles/voyager/' + z + '/' + (((x % n) + n) % n) + '/' + y + '@2x.png';
       m.appendChild(im); imgs[id] = im;
     }
     im.style.left = Math.round(x * 256 - cx + w / 2) + 'px';

@@ -15,7 +15,7 @@ import android.net.Uri;
 
 /** 저장된 설정과 알림 보내기. 설정은 이 핸드폰 안에만 저장된다. */
 final class Alerts {
-    static final String ALERT_CHANNEL = "alert_v1";
+    static final String ALERT_CHANNEL = "alert_v2";
     static final String WATCH_CHANNEL = "watch_v1";
     static final int ALERT_ID = 2;
 
@@ -119,8 +119,11 @@ final class Alerts {
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
         a.enableVibration(true);
         a.setVibrationPattern(new long[]{0, 600, 300, 600, 300, 900});
-        a.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        // 개인정보: 잠금 화면에는 "집 근처 몇 m" 같은 내용을 보이지 않는다
+        a.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         nm.createNotificationChannel(a);
+        // 예전 채널(잠금 화면에 내용을 보이던 것)은 지운다
+        nm.deleteNotificationChannel("alert_v1");
     }
 
     /** 소리 + 진동 알림. 같은 알림이 연결된 스마트워치에도 전달된다. */
@@ -143,6 +146,13 @@ final class Alerts {
                         "알람 끄기", bcast(c, ACT_DISMISS)).build())
                 .setDeleteIntent(bcast(c, ACT_DISMISS))
                 .setAutoCancel(false)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                // 잠금 화면에는 이 짧은 문구만 보인다 (거리 같은 내용은 숨긴다)
+                .setPublicVersion(new Notification.Builder(c, ALERT_CHANNEL)
+                        .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                        .setContentTitle("집 도착 알림")
+                        .setContentText("알람을 확인해 주세요")
+                        .build())
                 .build();
         c.getSystemService(NotificationManager.class).notify(ALERT_ID, n);
     }

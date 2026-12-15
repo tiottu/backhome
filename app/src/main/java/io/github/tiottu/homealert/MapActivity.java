@@ -41,8 +41,8 @@ public class MapActivity extends Activity {
         w.addJavascriptInterface(new Bridge(), "Android");
         try (InputStream in = getAssets().open("map.html")) {
             String html = new String(in.readAllBytes(), "UTF-8");
-            // 가짜 주소를 기준으로 열어서 지도 서버에 '어느 앱인지' 알려 준다
-            w.loadDataWithBaseURL("https://backhome.app/", html, "text/html", "UTF-8", null);
+            // 기준 주소는 남의 도메인이 아닌, 이 저장소 주인의 주소로 둔다 (지도 서버에 '어느 앱인지' 알려 주는 용도)
+            w.loadDataWithBaseURL("https://tiottu.github.io/backhome/", html, "text/html", "UTF-8", null);
         } catch (Exception e) {
             Toast.makeText(this, "지도를 열 수 없어요: " + e, Toast.LENGTH_LONG).show();
             finish();

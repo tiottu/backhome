@@ -1,23 +1,27 @@
 name: Emulator test
 # 에뮬레이터에서 앱을 눌러 보고 결과(로그·화면 사진)를 testlog 브랜치에 올린다.
+# 보안: 외부 도구는 커밋 고유값으로 고정. 테스트 단계는 읽기만, 결과를 올리는 단계만 쓰기 권한.
 on:
   push:
     branches: [main]
     paths: ['.github/emu-test.sh', '.github/workflows/emu.yml', '.github/emu-trigger.txt']
   workflow_dispatch:
-permissions:
-  contents: write
+permissions: {}
 jobs:
   emu:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
           gradle-version: '8.10.2'
       - name: Build debug APK
@@ -27,19 +31,40 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 34
           target: google_apis
           arch: x86_64
           script: bash .github/emu-test.sh
-      - name: Publish results
-        if: always()
+      - if: always()
+        run: mkdir -p out
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: emu-out
+          path: out
+          retention-days: 3
+
+  publish:
+    needs: emu
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: emu-out
+          path: out
+      - name: Push results to testlog branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
-          mkdir -p out
           cd out
           git init -q
           git checkout -q -b testlog
           git add -A
           git -c user.name=ci -c user.email=ci@example.com commit -qm "emulator test result"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" testlog
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${REPO}" testlog

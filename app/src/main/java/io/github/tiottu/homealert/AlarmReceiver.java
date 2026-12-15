@@ -8,7 +8,9 @@ import android.content.Intent;
 public class AlarmReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent i) {
-        if (Alerts.ACT_START.equals(i.getAction())) {
+        if (Alerts.ACT_DISMISS.equals(i.getAction())) {
+            AlarmPlayer.stop(c);
+        } else if (Alerts.ACT_START.equals(i.getAction())) {
             if (Alerts.prefs(c).getBoolean("on", false) && Alerts.hasHome(c) && Alerts.inWindowNow(c)) {
                 try {
                     c.startForegroundService(new Intent(c, WatchService.class));

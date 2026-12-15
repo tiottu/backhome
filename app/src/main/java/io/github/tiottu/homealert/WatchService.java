@@ -107,7 +107,10 @@ public class WatchService extends Service implements LocationListener {
         if (r[0] <= radius) {
             p.edit().putString("last", Alerts.todayKey()).apply();
             Alerts.alert(this, "내릴 곳 근처(약 " + Math.round(r[0]) + "m)예요. 지나치지 마세요!");
-            finish(); // 알렸으니 바로 끈다. 내일 시간대에 다시 시작한다
+            // 위치 확인은 멈추되, 알람이 울리는 동안(최대 3분) 앱이 살아 있도록 서비스는 잠시 둔다
+            getSystemService(LocationManager.class).removeUpdates(this);
+            Alerts.schedule(this); // 내일 알람 걸기
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(this::finish, 185_000);
             return;
         }
         // 지하철은 1분에 1km 쯤 가므로 5배 안으로 오면 촘촘히, 6배 밖이면 다시 드물게 (간격을 둬서 왔다 갔다 하지 않게)

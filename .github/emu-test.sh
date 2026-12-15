@@ -9,6 +9,7 @@ APK=app/build/outputs/apk/debug/app-debug.apk
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 
 tap() {
+  for attempt in 1 2 3; do
   adb shell uiautomator dump /sdcard/u.xml > /dev/null
   adb pull /sdcard/u.xml "$OUT/u.xml" > /dev/null
   coords=$(python3 - "$1" <<'PY'
@@ -18,14 +19,17 @@ try:
     for n in E.parse(__import__('os').environ['OUT'] + '/u.xml').iter('node'):
         if key in n.get('text', ''):
             a = list(map(int, re.findall(r'\d+', n.get('bounds'))))
-            print((a[0] + a[2]) // 2, (a[1] + a[3]) // 2)
-            break
+            if 0 <= a[1] < 1900 and a[3] <= 2000:
+                print((a[0] + a[2]) // 2, (a[1] + a[3]) // 2)
+                break
 except Exception as e:
     pass
 PY
 )
-  echo "tap '$1' -> '$coords'" >> "$OUT/steps.txt"
-  if [ -n "$coords" ]; then adb shell input tap $coords; fi
+  echo "tap '$1' -> '$coords' (try $attempt)" >> "$OUT/steps.txt"
+  if [ -n "$coords" ]; then adb shell input tap $coords; break; fi
+  adb shell input swipe 160 500 160 150 300; sleep 1
+  done
 }
 
 adb install -r "$APK" >> "$OUT/steps.txt" 2>&1
@@ -47,7 +51,14 @@ echo "after toggle, process:" >> "$OUT/steps.txt"; adb shell pidof $PKG >> "$OUT
 sleep 20
 for i in 1 2 3 4 5 6 7 8 9 10; do adb emu geo fix 126.978 37.5719; sleep 20; done
 shot s4_near
+adb shell dumpsys audio > "$OUT/audio.txt"
 adb shell dumpsys notification --noredact > "$OUT/notif_all.txt"
+# 시험 알림 버튼 (알람 화면이 뜨고 소리가 시작되는지)
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity; sleep 4
+tap "시험 알림"; sleep 4; shot s4b_test_alarm
+adb shell dumpsys audio > "$OUT/audio_test.txt"
+adb shell input tap 160 480; sleep 2; shot s4c_after_ok
 # 지도 화면: 열어서 사진을 찍고, 가운데를 눌러 핀을 꽂고, 저장한다
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity; sleep 4
@@ -58,6 +69,6 @@ adb shell run-as $PKG cat shared_prefs/homealert.xml > "$OUT/prefs_after_map.xml
 grep -n -i -B2 -A8 "homealert" "$OUT/notif_all.txt" | head -80 > "$OUT/notif.txt"
 adb logcat -d > "$OUT/logcat.txt"
 grep -n -A30 "FATAL EXCEPTION" "$OUT/logcat.txt" > "$OUT/crash.txt"
-grep -n -i "homealert" "$OUT/logcat.txt" | tail -60 > "$OUT/app-log.txt"
+grep -n "HomeAlert" "$OUT/logcat.txt" > "$OUT/app-log.txt"
 adb shell run-as $PKG cat shared_prefs/homealert.xml > "$OUT/prefs.xml"
 exit 0

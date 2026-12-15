@@ -29,6 +29,7 @@ final class Alerts {
 
     static final String ACT_START = "io.github.tiottu.homealert.START";
     static final String ACT_STOP = "io.github.tiottu.homealert.STOP";
+    static final String ACT_DISMISS = "io.github.tiottu.homealert.DISMISS";
 
     static String todayKey() {
         Calendar n = Calendar.getInstance();
@@ -125,6 +126,7 @@ final class Alerts {
     /** 소리 + 진동 알림. 같은 알림이 연결된 스마트워치에도 전달된다. */
     static void alert(Context c, String text) {
         makeChannels(c);
+        AlarmPlayer.start(c); // 화면이 안 열려도 소리와 진동이 끌 때까지 계속된다
         Intent open = new Intent(c, AlarmActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent pi = PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification n = new Notification.Builder(c, ALERT_CHANNEL)
@@ -136,7 +138,11 @@ final class Alerts {
                 .setPriority(Notification.PRIORITY_MAX)
                 .setContentIntent(pi)
                 .setFullScreenIntent(pi, true)
-                .setAutoCancel(true)
+                .addAction(new Notification.Action.Builder(
+                        android.graphics.drawable.Icon.createWithResource(c, android.R.drawable.ic_menu_close_clear_cancel),
+                        "알람 끄기", bcast(c, ACT_DISMISS)).build())
+                .setDeleteIntent(bcast(c, ACT_DISMISS))
+                .setAutoCancel(false)
                 .build();
         c.getSystemService(NotificationManager.class).notify(ALERT_ID, n);
     }

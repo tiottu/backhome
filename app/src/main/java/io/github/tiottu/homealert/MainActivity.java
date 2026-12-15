@@ -2,17 +2,29 @@ package io.github.tiottu.homealert;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.NotificationManager;
 import android.app.TimePickerDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.location.Location;
 import android.location.LocationManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -20,96 +32,296 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** 설정 화면 하나. 집 저장 / 시간대 / 반경 / 켜기·끄기 / 시험 알림. */
+/** 설정 화면 하나: 켜기/끄기, 내릴 곳(지도), 시간대, 반경, 점검. */
 public class MainActivity extends Activity {
     private static final int REQ = 7;
     private static final int[] RADII = {300, 500, 1000, 2000};
+    private static final int INDIGO = Color.parseColor("#3949AB");
+    private static final int GREEN = Color.parseColor("#2E7D32");
+    private static final int GRAY = Color.parseColor("#78849E");
+    private static final int INK = Color.parseColor("#1F2A44");
 
-    private TextView status;
-    private Button btnStart, btnEnd, btnRadius, btnToggle;
     private SharedPreferences p;
+    private float d;
+    private LinearLayout content;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         p = Alerts.prefs(this);
-
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(48, 48, 48, 48);
-        android.widget.ScrollView sv = new android.widget.ScrollView(this);
-        sv.addView(root);
-        setContentView(sv);
-
-        status = new TextView(this);
-        status.setTextSize(18);
-        root.addView(status);
-
-        root.addView(button("① 지도에서 내릴 곳 고르기", v -> startActivity(new Intent(this, MapActivity.class))));
-        root.addView(button("지금 있는 곳을 내릴 곳으로 저장", v -> saveHome()));
-        btnStart = button("", v -> pickTime("start"));
-        btnEnd = button("", v -> pickTime("end"));
-        btnRadius = button("", v -> {
-            int cur = p.getInt("radius", 1000), next = RADII[0];
-            for (int i = 0; i < RADII.length - 1; i++) if (RADII[i] == cur) next = RADII[i + 1];
-            p.edit().putInt("radius", next).apply();
-            refresh();
-        });
-        root.addView(btnStart);
-        root.addView(btnEnd);
-        root.addView(btnRadius);
-        btnToggle = button("", v -> toggle());
-        root.addView(btnToggle);
-        root.addView(button("소리·진동 시험 알림 보내기", v -> {
-            askPermissions();
-            Alerts.alert(this, "시험 알림이에요. 소리와 진동이 오나요? 시계에도 오나요?");
-        }));
-        refresh();
-        if (p.getBoolean("on", false) && Alerts.hasHome(this) && hasLocation()) startWatch();
+        d = getResources().getDisplayMetrics().density;
+        getWindow().setStatusBarColor(INDIGO);
+        build();
+        if (p.getBoolean("on", false) && Alerts.hasHome(this) && hasLocation()) Alerts.schedule(this);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        refresh(); // 지도에서 돌아오면 저장된 위치를 다시 보여준다
+        build(); // 지도·설정 화면에서 돌아오면 상태를 다시 그린다
     }
 
-    private Button button(String text, android.view.View.OnClickListener l) {
-        Button x = new Button(this);
-        x.setText(text);
-        x.setTextSize(16);
-        x.setGravity(Gravity.CENTER);
-        x.setOnClickListener(l);
-        return x;
-    }
+    // ---------- 화면 만들기 ----------
 
-    private void refresh() {
+    private void build() {
         boolean on = p.getBoolean("on", false);
-        status.setText((Alerts.hasHome(this)
-                ? String.format(Locale.US, "내릴 곳 저장됨 (%.4f, %.4f)", Double.longBitsToDouble(p.getLong("lat", 0)), Double.longBitsToDouble(p.getLong("lon", 0)))
-                : "아직 내릴 곳을 정하지 않았어요") + "\n알림: " + (on ? "켜짐" : "꺼짐")
-                + (p.contains("err") ? "\n[오류 기록] " + p.getString("err", "") : ""));
-        btnStart.setText("시작 시간: " + hm(p.getInt("start", 18 * 60)));
-        btnEnd.setText("끝 시간: " + hm(p.getInt("end", 19 * 60)));
-        btnRadius.setText("집 반경: " + p.getInt("radius", 1000) + "m (누르면 바뀜)");
-        btnToggle.setText(on ? "알림 끄기" : "② 알림 켜기");
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Color.parseColor("#F1F4FA"));
+
+        // 위쪽 띠
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.VERTICAL);
+        head.setBackgroundColor(INDIGO);
+        head.setPadding(dp(20), dp(14), dp(20), dp(18));
+        head.addView(text("집 지나감 알림", 24, Color.WHITE, true));
+        head.addView(text("지하철에서 내릴 곳을 놓치지 않게 알려드려요", 13, Color.parseColor("#C5CAE9"), false));
+        root.addView(head);
+
+        content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(14), dp(14), dp(14), dp(24));
+
+        // 상태 + 켜기/끄기
+        LinearLayout st = card();
+        TextView state = text(on ? "● 알림 켜짐" : "● 알림 꺼짐", 22, on ? GREEN : GRAY, true);
+        st.addView(state);
+        st.addView(text(on
+                ? "정한 시간 동안만 위치를 확인하고, 내릴 곳에 가까워지면 크게 알려드려요."
+                : "내릴 곳과 시간을 정한 뒤 켜 주세요.", 14, GRAY, false), topMargin(4));
+        Button toggle = big(on ? "알림 끄기" : "알림 켜기", on ? GRAY : GREEN, v -> toggle());
+        st.addView(toggle, boxLp(-1, 56, 14));
+        content.addView(st);
+
+        // 내릴 곳
+        LinearLayout home = card();
+        home.addView(text("내릴 곳", 16, INK, true));
+        home.addView(text(Alerts.hasHome(this)
+                ? String.format(Locale.US, "저장됨  (%.4f, %.4f)", Double.longBitsToDouble(p.getLong("lat", 0)), Double.longBitsToDouble(p.getLong("lon", 0)))
+                : "아직 정하지 않았어요", 14, Alerts.hasHome(this) ? INK : Color.parseColor("#C62828"), false), topMargin(4));
+        home.addView(big("지도에서 고르기", INDIGO, v -> startActivity(new Intent(this, MapActivity.class))), boxLp(-1, 52, 12));
+        home.addView(link("지금 있는 곳으로 저장", v -> saveHome()), boxLp(-1, 44, 4));
+        content.addView(home);
+
+        // 시간대
+        LinearLayout time = card();
+        time.addView(text("알릴 시간대", 16, INK, true));
+        time.addView(text("이 시간 동안만 위치를 확인해서 배터리를 아껴요.", 13, GRAY, false), topMargin(2));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.addView(timeBox("시작", p.getInt("start", 18 * 60), "start"), weight());
+        row.addView(timeBox("끝", p.getInt("end", 19 * 60), "end"), weight());
+        time.addView(row, boxLp(-1, -2, 10));
+        content.addView(time);
+
+        // 반경
+        LinearLayout rad = card();
+        rad.addView(text("얼마나 가까워지면 알릴까요", 16, INK, true));
+        rad.addView(text("지하철은 빨라서 넉넉하게(1km 이상) 잡는 게 좋아요.", 13, GRAY, false), topMargin(2));
+        LinearLayout chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        int cur = p.getInt("radius", 1000);
+        for (int r : RADII) {
+            boolean sel = r == cur;
+            Button c = chip(r >= 1000 ? (r / 1000) + "km" : r + "m", sel);
+            c.setOnClickListener(v -> {
+                p.edit().putInt("radius", r).apply();
+                build();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44), 1);
+            lp.rightMargin = dp(6);
+            chips.addView(c, lp);
+        }
+        rad.addView(chips, boxLp(-1, -2, 10));
+        content.addView(rad);
+
+        // 점검
+        LinearLayout chk = card();
+        chk.addView(text("알림이 잘 오는지 점검", 16, INK, true));
+        addChecks(chk);
+        content.addView(chk);
+
+        content.addView(link("소리·진동 시험 알림 보내기", v -> {
+            askPermissions();
+            Alerts.alert(this, "시험 알림이에요. 소리와 진동이 오나요? 시계에도 오나요?");
+            startActivity(new Intent(this, AlarmActivity.class));
+        }), boxLp(-1, 48, 4));
+
+        if (p.contains("err")) {
+            TextView e = text("[오류 기록] " + p.getString("err", ""), 12, Color.parseColor("#C62828"), false);
+            e.setOnClickListener(v -> {
+                p.edit().remove("err").apply();
+                build();
+            });
+            content.addView(e, topMargin(8));
+            content.addView(text("(누르면 지워져요)", 11, GRAY, false));
+        }
+
+        ScrollView sv = new ScrollView(this);
+        sv.addView(content);
+        root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        setContentView(root);
     }
 
-    private static String hm(int m) {
-        return String.format(Locale.US, "%02d:%02d", m / 60, m % 60);
+    private void addChecks(LinearLayout box) {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        boolean bg = Build.VERSION.SDK_INT < 29
+                || checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        check(box, "위치 '항상 허용'", hasLocation() && bg, () -> {
+            if (!hasLocation()) askPermissions();
+            else openAppSettings();
+        });
+        check(box, "알림 허용", nm.areNotificationsEnabled(), () -> {
+            if (Build.VERSION.SDK_INT >= 33) askPermissions();
+            startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+        });
+        if (Build.VERSION.SDK_INT >= 34) {
+            check(box, "화면 가득 알림 허용", nm.canUseFullScreenIntent(), () ->
+                    startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getPackageName()))));
+        }
+        PowerManager pm = getSystemService(PowerManager.class);
+        check(box, "배터리 '제한 없음'", pm.isIgnoringBatteryOptimizations(getPackageName()), () -> {
+            try {
+                startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
+            } catch (Throwable e) {
+                openAppSettings();
+            }
+        });
+        box.addView(text("스마트워치는 폰의 'Galaxy Wearable' 앱 → 워치 설정 → 알림에서 이 앱을 켜 주세요.", 12, GRAY, false), topMargin(10));
     }
 
-    private void pickTime(String key) {
-        int cur = p.getInt(key, 18 * 60);
-        new TimePickerDialog(this, (view, h, m) -> {
+    private void check(LinearLayout box, String label, boolean ok, Runnable fix) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t = text((ok ? "✓  " : "!  ") + label, 15, ok ? GREEN : Color.parseColor("#C62828"), !ok);
+        r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        if (!ok) {
+            Button b = chip("설정", false);
+            b.setOnClickListener(v -> fix.run());
+            r.addView(b, new LinearLayout.LayoutParams(dp(72), dp(38)));
+        }
+        box.addView(r, boxLp(-1, ok ? 34 : 46, 4));
+    }
+
+    // ---------- 작은 부품들 ----------
+
+    private int dp(int v) {
+        return (int) (v * d + 0.5f);
+    }
+
+    private LinearLayout.LayoutParams boxLp(int w, int h, int topDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w, h < 0 ? h : dp(h));
+        lp.topMargin = dp(topDp);
+        return lp;
+    }
+
+    private LinearLayout.LayoutParams topMargin(int topDp) {
+        return boxLp(-2, -2, topDp);
+    }
+
+    private LinearLayout.LayoutParams weight() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+        lp.rightMargin = dp(8);
+        return lp;
+    }
+
+    private TextView text(String s, int sp, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        return t;
+    }
+
+    private LinearLayout card() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(dp(16), dp(14), dp(16), dp(14));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(Color.WHITE);
+        g.setCornerRadius(dp(16));
+        l.setBackground(g);
+        l.setElevation(dp(2));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = dp(12);
+        l.setLayoutParams(lp);
+        return l;
+    }
+
+    private Drawable rounded(int fill, int radiusDp, int strokeColor) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(fill);
+        g.setCornerRadius(dp(radiusDp));
+        if (strokeColor != 0) g.setStroke(dp(1), strokeColor);
+        return new RippleDrawable(ColorStateList.valueOf(0x33000000), g, null);
+    }
+
+    private Button big(String s, int color, View.OnClickListener l) {
+        Button b = new Button(this);
+        b.setText(s);
+        b.setAllCaps(false);
+        b.setTextSize(17);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setTextColor(Color.WHITE);
+        b.setBackground(rounded(color, 14, 0));
+        b.setStateListAnimator(null);
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    private Button link(String s, View.OnClickListener l) {
+        Button b = new Button(this);
+        b.setText(s);
+        b.setAllCaps(false);
+        b.setTextSize(15);
+        b.setTextColor(INDIGO);
+        b.setBackground(null);
+        b.setStateListAnimator(null);
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    private Button chip(String s, boolean selected) {
+        Button b = new Button(this);
+        b.setText(s);
+        b.setAllCaps(false);
+        b.setTextSize(14);
+        b.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        b.setTextColor(selected ? Color.WHITE : INDIGO);
+        b.setBackground(rounded(selected ? INDIGO : Color.WHITE, 12, INDIGO));
+        b.setStateListAnimator(null);
+        b.setPadding(0, 0, 0, 0);
+        return b;
+    }
+
+    private View timeBox(String label, int minutes, String key) {
+        LinearLayout b = new LinearLayout(this);
+        b.setOrientation(LinearLayout.VERTICAL);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(8), dp(12), dp(8), dp(12));
+        b.setBackground(rounded(Color.parseColor("#EEF1FB"), 14, 0));
+        b.addView(text(label, 13, GRAY, false));
+        TextView t = text(String.format(Locale.US, "%02d:%02d", minutes / 60, minutes % 60), 30, INDIGO, true);
+        b.addView(t);
+        b.setOnClickListener(v -> new TimePickerDialog(this, (view, h, m) -> {
             p.edit().putInt(key, h * 60 + m).apply();
             Alerts.schedule(this);
-            refresh();
-        }, cur / 60, cur % 60, true).show();
+            build();
+        }, minutes / 60, minutes % 60, true).show());
+        return b;
     }
+
+    // ---------- 동작 ----------
 
     private boolean hasLocation() {
         return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void openAppSettings() {
+        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
     }
 
     private void askPermissions() {
@@ -123,17 +335,14 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
-        // 안드로이드 11 이상은 '항상 허용'을 따로 한 번 더 물어야 한다
+        // 안드로이드 11 이상은 '항상 허용'을 설정 화면에서 따로 해야 한다
         if (hasLocation() && Build.VERSION.SDK_INT >= 29
                 && checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             Toast.makeText(this, "위치 허용을 '항상 허용'으로 바꿔 주세요", Toast.LENGTH_LONG).show();
-            if (Build.VERSION.SDK_INT >= 30) {
-                startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        android.net.Uri.parse("package:" + getPackageName())));
-            } else {
-                requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, REQ + 1);
-            }
+            if (Build.VERSION.SDK_INT >= 30) openAppSettings();
+            else requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, REQ + 1);
         }
+        build();
     }
 
     private void saveHome() {
@@ -152,13 +361,14 @@ public class MainActivity extends Activity {
         } catch (SecurityException ignored) {
         }
         if (best == null) {
-            Toast.makeText(this, "위치를 못 찾았어요. 위치(GPS)를 켜고 지도 앱을 한 번 열어 보세요", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "위치를 못 찾았어요. 지도에서 직접 골라 주세요", Toast.LENGTH_LONG).show();
             return;
         }
         p.edit().putLong("lat", Double.doubleToLongBits(best.getLatitude()))
-                .putLong("lon", Double.doubleToLongBits(best.getLongitude())).apply();
-        Toast.makeText(this, "집을 저장했어요", Toast.LENGTH_SHORT).show();
-        refresh();
+                .putLong("lon", Double.doubleToLongBits(best.getLongitude())).remove("last").apply();
+        Alerts.schedule(this);
+        Toast.makeText(this, "내릴 곳을 저장했어요", Toast.LENGTH_SHORT).show();
+        build();
     }
 
     private void toggle() {
@@ -166,22 +376,19 @@ public class MainActivity extends Activity {
             p.edit().putBoolean("on", false).apply();
             Alerts.cancel(this);
             stopService(new Intent(this, WatchService.class));
+            AlarmPlayer.stop(this);
         } else {
             if (!Alerts.hasHome(this)) {
-                Toast.makeText(this, "먼저 집을 저장해 주세요", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "먼저 내릴 곳을 정해 주세요", Toast.LENGTH_SHORT).show();
                 return;
             }
             if (!hasLocation()) {
                 askPermissions();
                 return;
             }
-            p.edit().putBoolean("on", true).apply();
-            startWatch();
+            p.edit().putBoolean("on", true).remove("err").apply();
+            Alerts.schedule(this); // 시간대가 되면 알아서 시작한다 (지금이 시간대면 몇 초 뒤)
         }
-        refresh();
-    }
-
-    private void startWatch() {
-        Alerts.schedule(this); // 시간대가 되면 알아서 시작한다 (지금이 시간대면 몇 초 뒤)
+        build();
     }
 }

@@ -28,9 +28,34 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
           gradle-version: '8.10.2'
+      - name: Prepare signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASS" ]; then
+            echo "::error::서명 키 비밀값(KEYSTORE_B64, KEYSTORE_PASS)이 없습니다"; exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          ALIAS=$(keytool -list -keystore "$RUNNER_TEMP/release.p12" -storetype pkcs12 -storepass "$KEYSTORE_PASS" | grep PrivateKeyEntry | head -1 | cut -d, -f1)
+          if [ -z "$ALIAS" ]; then echo "::error::서명 키를 읽을 수 없습니다"; exit 1; fi
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+          echo "KEYSTORE_ALIAS=$ALIAS" >> "$GITHUB_ENV"
       - name: Build APK
+        env:
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
         run: gradle assembleRelease --no-daemon --stacktrace
       - run: cp app/build/outputs/apk/release/app-release.apk homealert.apk
+      - name: Check signing certificate
+        # 정해 둔 인증서로 서명됐는지 확인한다. 다르면 올리지 않는다.
+        env:
+          EXPECTED: 4cc992a64783d107e78a4fa491fca865e89ffade56c0a6216bb71f32365b262f
+        run: |
+          SIGNER="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
+          "$SIGNER" verify --print-certs homealert.apk | tee certs.txt
+          grep -qi "SHA-256 digest: $EXPECTED" certs.txt || { echo "::error::서명 인증서가 다릅니다"; exit 1; }
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/release.p12"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: apk

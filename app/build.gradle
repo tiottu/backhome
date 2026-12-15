@@ -15,10 +15,26 @@ android {
         versionName "1.0.${System.getenv('GITHUB_RUN_NUMBER') ?: '0'}"
     }
 
+    // 보안: 설치 파일은 사용자 전용 키로 서명한다. 키는 GitHub 비밀값(Secrets)에만 있고 저장소에는 없다.
+    // 같은 키로 서명된 앱만 덮어 설치되므로, 다른 사람이 만든 가짜 앱이 업데이트처럼 깔릴 수 없다.
+    signingConfigs {
+        release {
+            def ks = System.getenv('KEYSTORE_FILE')
+            if (ks) {
+                storeFile file(ks)
+                storeType 'pkcs12'
+                storePassword System.getenv('KEYSTORE_PASS')
+                keyAlias System.getenv('KEYSTORE_ALIAS')
+                keyPassword System.getenv('KEYSTORE_PASS')
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig signingConfigs.debug
+            // 키가 없을 때(이 PC 등)만 임시 키. GitHub 빌드는 키가 없으면 워크플로가 멈춘다.
+            signingConfig System.getenv('KEYSTORE_FILE') ? signingConfigs.release : signingConfigs.debug
         }
     }
 

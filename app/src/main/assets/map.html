@@ -93,6 +93,13 @@ function draw() {
     circ.style.top = Math.round(py - rp) + 'px';
   } else { pin.style.display = 'none'; circ.style.display = 'none'; }
 }
+// 끌 때는 화면 그리기를 한 프레임에 한 번만 한다 (부드럽고 배터리도 덜 쓴다)
+var drawPending = false;
+function redraw() {
+  if (drawPending) return;
+  drawPending = true;
+  requestAnimationFrame(function () { drawPending = false; draw(); });
+}
 function clampLat() { lat = Math.max(-84, Math.min(84, lat)); }
 var ptr = {}, moved = false, startD = 1, startZ = 15;
 function dist() { var k = Object.keys(ptr); var a = ptr[k[0]], b = ptr[k[1]]; return Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)); }
@@ -109,7 +116,7 @@ m.addEventListener('pointermove', function (e) {
     var dx = e.clientX - p.x, dy = e.clientY - p.y;
     if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
     lon = ilon(wx(lon, z) - dx, z); lat = ilat(wy(lat, z) - dy, z); clampLat();
-    p.x = e.clientX; p.y = e.clientY; draw();
+    p.x = e.clientX; p.y = e.clientY; redraw();
   } else if (cnt === 2) {
     p.x = e.clientX; p.y = e.clientY;
     var nz = Math.max(3, Math.min(18, Math.round(startZ + Math.log(dist() / startD) / Math.LN2)));

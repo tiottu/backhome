@@ -30,6 +30,8 @@ public class MapActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setGeolocationEnabled(false);
+        // 데이터 절약: 한 번 받은 지도 그림은 폰에 저장된 것을 먼저 쓰고, 없을 때만 받는다
+        s.setCacheMode(WebSettings.LOAD_CACHE_ELSE_NETWORK);
         // 보안: 앱에 든 지도 페이지 말고 다른 페이지로는 절대 이동하지 않는다
         // (다른 페이지가 열리면 앱 기능(Android.*)에 손댈 수 있기 때문)
         w.setWebViewClient(new WebViewClient() {

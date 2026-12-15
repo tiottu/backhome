@@ -45,11 +45,15 @@ adb shell am start -n $PKG/.MainActivity
 sleep 5; shot s1_start
 adb emu geo fix 126.978 37.5665; sleep 3
 tap "으로 저장"; sleep 3; shot s2_saved
-adb emu geo fix 127.10 37.60; sleep 3
+adb emu geo fix 127.02 37.59; sleep 3
 tap "알림 켜기"; sleep 6; shot s3_toggled
 echo "after toggle, process:" >> "$OUT/steps.txt"; adb shell pidof $PKG >> "$OUT/steps.txt"
 sleep 20
-for i in 1 2 3 4 5 6 7 8 9 10; do adb emu geo fix 126.978 37.5719; sleep 20; done
+adb shell dumpsys location > "$OUT/location_far.txt"
+for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  adb emu geo fix 126.978 37.5719; sleep 20
+  if [ $i -eq 2 ]; then adb shell dumpsys location > "$OUT/location_near.txt"; fi
+done
 shot s4_near
 adb shell dumpsys audio > "$OUT/audio.txt"
 adb shell dumpsys notification --noredact > "$OUT/notif_all.txt"

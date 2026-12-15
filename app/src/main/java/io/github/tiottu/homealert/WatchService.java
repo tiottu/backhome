@@ -9,15 +9,18 @@ import android.content.pm.ServiceInfo;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
+import android.location.LocationRequest;
 import android.os.Build;
 import android.os.IBinder;
 
 /**
- * 정한 시간대에만 켜진다. 멀리 있을 때는 드물게(1분, 기지국·와이파이 위치),
- * 내릴 곳이 가까워지면 촘촘하게(15초, GPS) 확인한다. 알림을 한 번 보내면 바로 꺼진다.
+ * 정한 시간대에만 켜진다. 집까지 남은 거리에 맞춰 확인 간격을 정한다:
+ * 멀면 드물게(최대 5분, GPS 없이 와이파이·기지국), 가까우면 촘촘히(15초, GPS). 알림을 한 번 보내면 꺼진다.
  */
 public class WatchService extends Service implements LocationListener {
-    private boolean near;      // 지금 촘촘히 확인하는 중인지
+    private long curInterval = -1;   // 지금 등록된 확인 간격
+    private boolean curHigh;         // 지금 GPS 까지 쓰는 중인지
+    private int roughCount;          // 시작 직후 부정확한 위치가 몇 번 왔는지
     private boolean started;
     private boolean firstFix = true; // 시간대가 시작되고 처음 받은 위치인지
 
@@ -54,27 +57,46 @@ public class WatchService extends Service implements LocationListener {
         if (!started) {
             started = true;
             Alerts.scheduleEnd(this);
-            register(false);
+            request(60_000, false); // 첫 위치는 1분 간격·저전력으로 받아 본다
         }
         return START_NOT_STICKY;
     }
 
-    /** 확인 간격을 바꿔 다시 등록한다. 가까울 때만 GPS 를 쓴다. */
-    private void register(boolean nearMode) {
-        near = nearMode;
+    /** 집까지 남은 거리로 다음 확인 간격을 정한다. 시속 108km(초속 30m)로 와도 반경을 건너뛰지 않게 한다. */
+    static long intervalFor(float gapMeters) {
+        long s = (long) (gapMeters / 30f);
+        if (s <= 15) return 15_000;
+        if (s <= 30) return 30_000;
+        if (s <= 60) return 60_000;
+        if (s <= 120) return 120_000;
+        return 300_000;
+    }
+
+    /**
+     * 확인 간격과 정확도를 바꿔 다시 등록한다 (같으면 그대로 둔다).
+     * 안드로이드 12 이상: 폰의 '통합 위치'를 써서, 멀 때는 GPS 없이 와이파이·기지국으로(배터리 적게),
+     * 가까울 때만 GPS 까지 쓴다. 다른 앱이 받은 위치도 덤으로 받아 따로 GPS 를 켜지 않는다.
+     */
+    private void request(long interval, boolean high) {
+        if (interval == curInterval && high == curHigh) return;
+        curInterval = interval;
+        curHigh = high;
         LocationManager lm = getSystemService(LocationManager.class);
         lm.removeUpdates(this);
         try {
-            boolean net = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
-            boolean gps = lm.isProviderEnabled(LocationManager.GPS_PROVIDER);
-            if (nearMode) {
-                if (gps) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 15_000, 0, this);
-                if (net) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 15_000, 0, this);
+            if (Build.VERSION.SDK_INT >= 31 && lm.hasProvider(LocationManager.FUSED_PROVIDER)) {
+                LocationRequest req = new LocationRequest.Builder(interval)
+                        .setQuality(high ? LocationRequest.QUALITY_HIGH_ACCURACY
+                                : LocationRequest.QUALITY_BALANCED_POWER_ACCURACY)
+                        .setMinUpdateIntervalMillis(Math.min(interval, 10_000))
+                        .build();
+                lm.requestLocationUpdates(LocationManager.FUSED_PROVIDER, req, getMainExecutor(), this);
             } else {
-                // 멀 때: 기지국·와이파이 위치는 1분마다, GPS 는 아주 드물게(3분) 같이 쓴다
-                // (기지국 위치가 안 오는 폰에서도 놓치지 않게)
-                if (net) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 60_000, 100, this);
-                if (gps) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 120_000, 200, this);
+                boolean net = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
+                boolean gps = lm.isProviderEnabled(LocationManager.GPS_PROVIDER);
+                if (net) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, interval, 0, this);
+                // GPS 는 가까울 때, 또는 기지국 위치가 꺼진 폰에서만 쓴다
+                if (gps && (high || !net)) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, interval, 0, this);
             }
         } catch (SecurityException e) {
             finish(); // 위치 허용이 빠졌다
@@ -94,7 +116,13 @@ public class WatchService extends Service implements LocationListener {
         int radius = p.getInt("radius", 1000);
 
         if (firstFix) {
-            if (loc.hasAccuracy() && loc.getAccuracy() > 500) return; // 부정확한 첫 위치는 기다린다
+            // 시작할 때 집에 있는지는 정확한 위치로 판단한다. 부정확한 위치가 3번 이어지면(지하 등) 그냥 그걸로 판단한다.
+            // (예전에는 여기서 계속 기다리기만 해서, 지하에서 도착 확인을 건너뛸 수 있었다)
+            boolean rough = loc.hasAccuracy() && loc.getAccuracy() > 500;
+            if (rough && ++roughCount < 3) {
+                request(intervalFor(Math.max(0, r[0] - radius)), r[0] - radius < 3000);
+                return;
+            }
             firstFix = false;
             if (r[0] <= Math.min(300, radius)) {
                 // 시간대가 시작될 때 이미 집에 있다 → 알리지 않고 오늘은 멈춘다
@@ -113,9 +141,9 @@ public class WatchService extends Service implements LocationListener {
             new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(this::finish, 185_000);
             return;
         }
-        // 지하철은 1분에 1km 쯤 가므로 5배 안으로 오면 촘촘히, 6배 밖이면 다시 드물게 (간격을 둬서 왔다 갔다 하지 않게)
-        if (!near && r[0] <= radius * 5f) register(true);
-        else if (near && r[0] > radius * 6f) register(false);
+        // 남은 거리에 맞춰 간격을 바꾼다: 멀면 5분마다(GPS 없이), 3km 안이면 GPS 까지 써서 촘촘히
+        float gap = r[0] - radius;
+        request(intervalFor(gap), gap < 3000);
     }
 
     private void finish() {

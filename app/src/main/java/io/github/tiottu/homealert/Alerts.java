@@ -70,13 +70,25 @@ final class Alerts {
         boolean done = todayKey().equals(p.getString("last", ""));
         long at = (inWindowNow(c) && !done) ? System.currentTimeMillis() + 3000 : nextAt(p.getInt("start", 18 * 60));
         PendingIntent show = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, show), bcast(c, ACT_START));
+        try {
+            am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, show), bcast(c, ACT_START));
+        } catch (Throwable e) {
+            // 정확한 알람이 막혀도 앱이 꺼지지 않게, 덜 정확한 알람으로 대신하고 오류를 남긴다
+            p.edit().putString("err", "알람: " + e).apply();
+            try {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, bcast(c, ACT_START));
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     /** 시간대가 끝나면 서비스를 멈추게 하는 알람 (서비스가 켜질 때 건다) */
     static void scheduleEnd(Context c) {
-        c.getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,
-                nextAt(prefs(c).getInt("end", 19 * 60)) + 60_000, bcast(c, ACT_STOP));
+        try {
+            c.getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,
+                    nextAt(prefs(c).getInt("end", 19 * 60)) + 60_000, bcast(c, ACT_STOP));
+        } catch (Throwable ignored) {
+        }
     }
 
     static void cancel(Context c) {

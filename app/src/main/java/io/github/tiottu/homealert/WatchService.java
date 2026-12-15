@@ -33,10 +33,17 @@ public class WatchService extends Service implements LocationListener {
                 .setContentIntent(pi)
                 .setOngoing(true)
                 .build();
-        if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
-        } else {
-            startForeground(1, n);
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+            } else {
+                startForeground(1, n);
+            }
+        } catch (Throwable e) {
+            // 위치 허용이 '항상 허용'이 아니면 백그라운드에서 켤 수 없다 → 꺼지지 말고 이유를 남긴다
+            Alerts.prefs(this).edit().putString("err", "위치 확인 시작 실패: 위치 허용을 '항상 허용'으로 바꿔 주세요 (" + e.getClass().getSimpleName() + ")").apply();
+            stopSelf();
+            return START_NOT_STICKY;
         }
         SharedPreferences p = Alerts.prefs(this);
         boolean done = Alerts.todayKey().equals(p.getString("last", ""));

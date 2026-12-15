@@ -21,6 +21,23 @@ public class WatchService extends Service implements LocationListener {
     private long curInterval = -1;   // 지금 등록된 확인 간격
     private boolean curHigh;         // 지금 GPS 까지 쓰는 중인지
     private int roughCount;          // 시작 직후 부정확한 위치가 몇 번 왔는지
+    private long lastFix;            // 마지막으로 위치를 받은 시각
+    private boolean lowPowerDead;    // 저전력 위치(와이파이·기지국)가 안 와서 GPS 로 바꿨는지
+    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+    /**
+     * 안전장치: 저전력 위치가 한동안 안 오면(위치 정확도 꺼짐, 지하 등) 이번 시간대에는 GPS 를 쓴다.
+     * 배터리를 아끼다가 알람을 놓치는 일이 없게.
+     */
+    private final Runnable watchdog = new Runnable() {
+        @Override
+        public void run() {
+            if (!curHigh && System.currentTimeMillis() - lastFix > Math.max(2 * curInterval, 90_000)) {
+                lowPowerDead = true;
+                request(curInterval, true);
+            }
+            handler.postDelayed(this, 60_000);
+        }
+    };
     private boolean started;
     private boolean firstFix = true; // 시간대가 시작되고 처음 받은 위치인지
 
@@ -58,6 +75,8 @@ public class WatchService extends Service implements LocationListener {
             started = true;
             Alerts.scheduleEnd(this);
             request(60_000, false); // 첫 위치는 1분 간격·저전력으로 받아 본다
+            lastFix = System.currentTimeMillis();
+            handler.postDelayed(watchdog, 60_000);
         }
         return START_NOT_STICKY;
     }
@@ -78,6 +97,7 @@ public class WatchService extends Service implements LocationListener {
      * 가까울 때만 GPS 까지 쓴다. 다른 앱이 받은 위치도 덤으로 받아 따로 GPS 를 켜지 않는다.
      */
     private void request(long interval, boolean high) {
+        if (lowPowerDead) high = true;
         if (interval == curInterval && high == curHigh) return;
         curInterval = interval;
         curHigh = high;
@@ -105,6 +125,7 @@ public class WatchService extends Service implements LocationListener {
 
     @Override
     public void onLocationChanged(Location loc) {
+        lastFix = System.currentTimeMillis();
         SharedPreferences p = Alerts.prefs(this);
         if (!p.contains("lat") || !Alerts.inWindowNow(this)) {
             finish();
@@ -137,6 +158,7 @@ public class WatchService extends Service implements LocationListener {
             Alerts.alert(this, "집 근처(약 " + Math.round(r[0]) + "m)예요. 지나치지 마세요!");
             // 위치 확인은 멈추되, 알람이 울리는 동안(최대 3분) 앱이 살아 있도록 서비스는 잠시 둔다
             getSystemService(LocationManager.class).removeUpdates(this);
+            handler.removeCallbacks(watchdog);
             Alerts.schedule(this); // 내일 알람 걸기
             new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(this::finish, 185_000);
             return;
@@ -153,6 +175,7 @@ public class WatchService extends Service implements LocationListener {
 
     @Override
     public void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
         getSystemService(LocationManager.class).removeUpdates(this);
         super.onDestroy();
     }

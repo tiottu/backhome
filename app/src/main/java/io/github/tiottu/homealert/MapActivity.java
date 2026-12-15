@@ -87,7 +87,7 @@ public class MapActivity extends Activity {
                         .putLong("lon", Double.doubleToLongBits(lon))
                         .remove("last").apply();
                 Alerts.schedule(MapActivity.this);
-                Toast.makeText(MapActivity.this, "내릴 곳을 저장했어요", Toast.LENGTH_SHORT).show();
+                Toast.makeText(MapActivity.this, "집을 저장했어요", Toast.LENGTH_SHORT).show();
                 finish();
             });
         }

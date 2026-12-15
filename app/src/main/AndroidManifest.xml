@@ -20,7 +20,7 @@
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="집 지나감 알림"
+        android:label="집 도착 알림"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
         <activity

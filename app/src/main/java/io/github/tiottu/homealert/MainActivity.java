@@ -75,8 +75,8 @@ public class MainActivity extends Activity {
         head.setOrientation(LinearLayout.VERTICAL);
         head.setBackgroundColor(INDIGO);
         head.setPadding(dp(20), dp(14), dp(20), dp(18));
-        head.addView(text("집 지나감 알림", 24, Color.WHITE, true));
-        head.addView(text("지하철에서 내릴 곳을 놓치지 않게 알려드려요", 13, Color.parseColor("#C5CAE9"), false));
+        head.addView(text("집 도착 알림", 24, Color.WHITE, true));
+        head.addView(text("집을 지나치지 않게 알림을 알려드려요", 13, Color.parseColor("#C5CAE9"), false));
         root.addView(head);
 
         content = new LinearLayout(this);
@@ -88,20 +88,20 @@ public class MainActivity extends Activity {
         TextView state = text(on ? "● 알림 켜짐" : "● 알림 꺼짐", 22, on ? GREEN : GRAY, true);
         st.addView(state);
         st.addView(text(on
-                ? "정한 시간 동안만 위치를 확인하고, 내릴 곳에 가까워지면 크게 알려드려요."
-                : "내릴 곳과 시간을 정한 뒤 켜 주세요.", 14, GRAY, false), topMargin(4));
+                ? "정한 시간 동안만 위치를 확인하고, 집에 가까워지면 크게 알려드려요."
+                : "집과 시간을 정한 뒤 켜 주세요.", 14, GRAY, false), topMargin(4));
         Button toggle = big(on ? "알림 끄기" : "알림 켜기", on ? GRAY : GREEN, v -> toggle());
         st.addView(toggle, boxLp(-1, 56, 14));
         content.addView(st);
 
         // 내릴 곳
         LinearLayout home = card();
-        home.addView(text("내릴 곳", 16, INK, true));
+        home.addView(text("우리 집", 16, INK, true));
         home.addView(text(Alerts.hasHome(this)
                 ? String.format(Locale.US, "저장됨  (%.4f, %.4f)", Double.longBitsToDouble(p.getLong("lat", 0)), Double.longBitsToDouble(p.getLong("lon", 0)))
                 : "아직 정하지 않았어요", 14, Alerts.hasHome(this) ? INK : Color.parseColor("#C62828"), false), topMargin(4));
         home.addView(big("지도에서 고르기", INDIGO, v -> startActivity(new Intent(this, MapActivity.class))), boxLp(-1, 52, 12));
-        home.addView(link("지금 있는 곳으로 저장", v -> saveHome()), boxLp(-1, 44, 4));
+        home.addView(link("지금 있는 곳을 집으로 저장", v -> saveHome()), boxLp(-1, 44, 4));
         content.addView(home);
 
         // 시간대
@@ -367,7 +367,7 @@ public class MainActivity extends Activity {
         p.edit().putLong("lat", Double.doubleToLongBits(best.getLatitude()))
                 .putLong("lon", Double.doubleToLongBits(best.getLongitude())).remove("last").apply();
         Alerts.schedule(this);
-        Toast.makeText(this, "내릴 곳을 저장했어요", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "집을 저장했어요", Toast.LENGTH_SHORT).show();
         build();
     }
 
@@ -379,7 +379,7 @@ public class MainActivity extends Activity {
             AlarmPlayer.stop(this);
         } else {
             if (!Alerts.hasHome(this)) {
-                Toast.makeText(this, "먼저 내릴 곳을 정해 주세요", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "먼저 집을 정해 주세요", Toast.LENGTH_SHORT).show();
                 return;
             }
             if (!hasLocation()) {

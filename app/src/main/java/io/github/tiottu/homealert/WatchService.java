@@ -28,7 +28,7 @@ public class WatchService extends Service implements LocationListener {
                 PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(this, Alerts.WATCH_CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-                .setContentTitle("내릴 곳 확인 중")
+                .setContentTitle("집 도착 확인 중")
                 .setContentText("정한 시간 동안만 위치를 확인해요")
                 .setContentIntent(pi)
                 .setOngoing(true)
@@ -106,7 +106,7 @@ public class WatchService extends Service implements LocationListener {
 
         if (r[0] <= radius) {
             p.edit().putString("last", Alerts.todayKey()).apply();
-            Alerts.alert(this, "내릴 곳 근처(약 " + Math.round(r[0]) + "m)예요. 지나치지 마세요!");
+            Alerts.alert(this, "집 근처(약 " + Math.round(r[0]) + "m)예요. 지나치지 마세요!");
             // 위치 확인은 멈추되, 알람이 울리는 동안(최대 3분) 앱이 살아 있도록 서비스는 잠시 둔다
             getSystemService(LocationManager.class).removeUpdates(this);
             Alerts.schedule(this); // 내일 알람 걸기

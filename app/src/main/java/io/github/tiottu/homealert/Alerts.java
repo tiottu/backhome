@@ -111,7 +111,7 @@ final class Alerts {
         NotificationChannel w = new NotificationChannel(WATCH_CHANNEL, "위치 확인 중", NotificationManager.IMPORTANCE_LOW);
         nm.createNotificationChannel(w);
 
-        NotificationChannel a = new NotificationChannel(ALERT_CHANNEL, "집 지나감 알림", NotificationManager.IMPORTANCE_HIGH);
+        NotificationChannel a = new NotificationChannel(ALERT_CHANNEL, "집 도착 알림", NotificationManager.IMPORTANCE_HIGH);
         Uri sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
         if (sound == null) sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
         a.setSound(sound, new AudioAttributes.Builder()
@@ -131,7 +131,7 @@ final class Alerts {
         PendingIntent pi = PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification n = new Notification.Builder(c, ALERT_CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_dialog_alert)
-                .setContentTitle("내릴 곳이에요! 지나치지 마세요")
+                .setContentTitle("집에 도착했어요! 지나치지 마세요")
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setCategory(Notification.CATEGORY_ALARM)

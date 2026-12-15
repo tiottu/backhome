@@ -33,7 +33,7 @@ public class AlarmActivity extends Activity {
         root.addView(icon);
 
         TextView t = new TextView(this);
-        t.setText("내릴 곳이에요!");
+        t.setText("집에 도착했어요!");
         t.setTextColor(Color.WHITE);
         t.setTextSize(38);
         t.setTypeface(Typeface.DEFAULT_BOLD);

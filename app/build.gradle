@@ -1,0 +1,36 @@
+// 집 지나감 알림 (GitHub Actions 가 빌드한다: .github/workflows/android.yml)
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'io.github.tiottu.homealert'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'io.github.tiottu.homealert'
+        minSdk 26
+        targetSdk 34
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
+        versionName "1.0.${System.getenv('GITHUB_RUN_NUMBER') ?: '0'}"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }

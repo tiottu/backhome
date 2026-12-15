@@ -1,0 +1,133 @@
+package io.github.tiottu.homealert;
+
+import android.app.AlarmManager;
+import java.util.Calendar;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.media.AudioAttributes;
+import android.media.RingtoneManager;
+import android.net.Uri;
+
+/** 저장된 설정과 알림 보내기. 설정은 이 핸드폰 안에만 저장된다. */
+final class Alerts {
+    static final String ALERT_CHANNEL = "alert_v1";
+    static final String WATCH_CHANNEL = "watch_v1";
+    static final int ALERT_ID = 2;
+
+    static SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences("homealert", Context.MODE_PRIVATE);
+    }
+
+    static boolean hasHome(Context c) {
+        return prefs(c).contains("lat");
+    }
+
+    static final String ACT_START = "io.github.tiottu.homealert.START";
+    static final String ACT_STOP = "io.github.tiottu.homealert.STOP";
+
+    static String todayKey() {
+        Calendar n = Calendar.getInstance();
+        return n.get(Calendar.YEAR) + "-" + n.get(Calendar.DAY_OF_YEAR);
+    }
+
+    static boolean inWindowNow(Context c) {
+        Calendar n = Calendar.getInstance();
+        return inWindow(c, n.get(Calendar.HOUR_OF_DAY) * 60 + n.get(Calendar.MINUTE));
+    }
+
+    private static PendingIntent bcast(Context c, String act) {
+        Intent i = new Intent(c, AlarmReceiver.class).setAction(act);
+        return PendingIntent.getBroadcast(c, 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    /** 오늘(이미 지났으면 내일) 그 시각의 밀리초 */
+    static long nextAt(int min) {
+        Calendar t = Calendar.getInstance();
+        t.set(Calendar.HOUR_OF_DAY, min / 60);
+        t.set(Calendar.MINUTE, min % 60);
+        t.set(Calendar.SECOND, 0);
+        t.set(Calendar.MILLISECOND, 0);
+        if (t.getTimeInMillis() <= System.currentTimeMillis()) t.add(Calendar.DAY_OF_YEAR, 1);
+        return t.getTimeInMillis();
+    }
+
+    /**
+     * 위치 확인은 정한 시간대에만 한다. 그 밖의 시간에는 서비스도 알림도 없이 알람 하나만 걸어 둔다.
+     * 시작 알람은 '알람 시계' 방식이라 절전 모드에서도 정확히 깨어나고, 백그라운드에서 서비스를 켤 수 있다.
+     */
+    static void schedule(Context c) {
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        am.cancel(bcast(c, ACT_START));
+        am.cancel(bcast(c, ACT_STOP));
+        SharedPreferences p = prefs(c);
+        if (!p.getBoolean("on", false) || !hasHome(c)) return;
+
+        boolean done = todayKey().equals(p.getString("last", ""));
+        long at = (inWindowNow(c) && !done) ? System.currentTimeMillis() + 3000 : nextAt(p.getInt("start", 18 * 60));
+        PendingIntent show = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, show), bcast(c, ACT_START));
+    }
+
+    /** 시간대가 끝나면 서비스를 멈추게 하는 알람 (서비스가 켜질 때 건다) */
+    static void scheduleEnd(Context c) {
+        c.getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,
+                nextAt(prefs(c).getInt("end", 19 * 60)) + 60_000, bcast(c, ACT_STOP));
+    }
+
+    static void cancel(Context c) {
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        am.cancel(bcast(c, ACT_START));
+        am.cancel(bcast(c, ACT_STOP));
+    }
+
+    /** 지금이 알릴 시간대인지 (자정을 넘기는 시간대도 된다). 시간은 분 단위(0~1439). */
+    static boolean inWindow(Context c, int nowMin) {
+        SharedPreferences p = prefs(c);
+        int s = p.getInt("start", 18 * 60);
+        int e = p.getInt("end", 19 * 60);
+        return s <= e ? (nowMin >= s && nowMin <= e) : (nowMin >= s || nowMin <= e);
+    }
+
+    static void makeChannels(Context c) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        NotificationChannel w = new NotificationChannel(WATCH_CHANNEL, "위치 확인 중", NotificationManager.IMPORTANCE_LOW);
+        nm.createNotificationChannel(w);
+
+        NotificationChannel a = new NotificationChannel(ALERT_CHANNEL, "집 지나감 알림", NotificationManager.IMPORTANCE_HIGH);
+        Uri sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+        if (sound == null) sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+        a.setSound(sound, new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+        a.enableVibration(true);
+        a.setVibrationPattern(new long[]{0, 600, 300, 600, 300, 900});
+        a.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        nm.createNotificationChannel(a);
+    }
+
+    /** 소리 + 진동 알림. 같은 알림이 연결된 스마트워치에도 전달된다. */
+    static void alert(Context c, String text) {
+        makeChannels(c);
+        Intent open = new Intent(c, AlarmActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent pi = PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification n = new Notification.Builder(c, ALERT_CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                .setContentTitle("내릴 곳이에요! 지나치지 마세요")
+                .setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
+                .setCategory(Notification.CATEGORY_ALARM)
+                .setPriority(Notification.PRIORITY_MAX)
+                .setContentIntent(pi)
+                .setFullScreenIntent(pi, true)
+                .setAutoCancel(true)
+                .build();
+        c.getSystemService(NotificationManager.class).notify(ALERT_ID, n);
+    }
+
+    private Alerts() {}
+}

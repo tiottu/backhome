@@ -33,7 +33,7 @@ for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION 
   adb shell pm grant $PKG android.permission.$p >> "$OUT/steps.txt" 2>&1
 done
 # 하루 종일을 알림 시간대로 해 둔다 (테스트 시각이 언제여도 되게)
-echo '<map><int name="start" value="0"/><int name="end" value="1439"/></map>' | adb shell "run-as $PKG sh -c 'mkdir -p shared_prefs; cat > shared_prefs/homealert.xml'"
+echo '<map><int name="start" value="0"/><int name="end" value="1439"/><long name="lat" value="4630483832165799821"/><long name="lon" value="4638635699335061307"/></map>' | adb shell "run-as $PKG sh -c 'mkdir -p shared_prefs; cat > shared_prefs/homealert.xml'"
 adb logcat -c
 
 adb emu geo fix 126.978 37.5665

@@ -4,6 +4,7 @@ name: Android APK
 on:
   push:
     branches: [main]
+    paths-ignore: ['.github/emu-test.sh', '.github/workflows/emu.yml', '.github/emu-trigger.txt']
   workflow_dispatch:
 permissions:
   contents: write

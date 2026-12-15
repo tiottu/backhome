@@ -1,0 +1,56 @@
+#!/bin/bash
+# 에뮬레이터에서 앱을 직접 눌러 보고, 로그와 화면 사진을 out/ 에 모은다.
+set +e
+PKG=io.github.tiottu.homealert
+export OUT="$PWD/out"
+mkdir -p "$OUT"
+APK=app/build/outputs/apk/debug/app-debug.apk
+
+shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
+
+tap() {
+  adb shell uiautomator dump /sdcard/u.xml > /dev/null
+  adb pull /sdcard/u.xml "$OUT/u.xml" > /dev/null
+  coords=$(python3 - "$1" <<'PY'
+import sys, re, xml.etree.ElementTree as E
+key = sys.argv[1]
+try:
+    for n in E.parse(__import__('os').environ['OUT'] + '/u.xml').iter('node'):
+        if key in n.get('text', ''):
+            a = list(map(int, re.findall(r'\d+', n.get('bounds'))))
+            print((a[0] + a[2]) // 2, (a[1] + a[3]) // 2)
+            break
+except Exception as e:
+    pass
+PY
+)
+  echo "tap '$1' -> '$coords'" >> "$OUT/steps.txt"
+  if [ -n "$coords" ]; then adb shell input tap $coords; fi
+}
+
+adb install -r "$APK" >> "$OUT/steps.txt" 2>&1
+for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION POST_NOTIFICATIONS; do
+  adb shell pm grant $PKG android.permission.$p >> "$OUT/steps.txt" 2>&1
+done
+# 하루 종일을 알림 시간대로 해 둔다 (테스트 시각이 언제여도 되게)
+echo '<map><int name="start" value="0"/><int name="end" value="1439"/></map>' | adb shell "run-as $PKG sh -c 'mkdir -p shared_prefs; cat > shared_prefs/homealert.xml'"
+adb logcat -c
+
+adb emu geo fix 126.978 37.5665
+adb shell am start -n $PKG/.MainActivity
+sleep 5; shot s1_start
+adb emu geo fix 126.978 37.5665; sleep 3
+tap "으로 저장"; sleep 3; shot s2_saved
+adb emu geo fix 127.10 37.60; sleep 3
+tap "알림 켜기"; sleep 6; shot s3_toggled
+echo "after toggle, process:" >> "$OUT/steps.txt"; adb shell pidof $PKG >> "$OUT/steps.txt"
+sleep 20
+for i in 1 2 3 4; do adb emu geo fix 126.978 37.5719; sleep 25; done
+shot s4_near
+adb shell dumpsys notification --noredact > "$OUT/notif_all.txt"
+grep -n -i -B2 -A8 "homealert" "$OUT/notif_all.txt" | head -80 > "$OUT/notif.txt"
+adb logcat -d > "$OUT/logcat.txt"
+grep -n -A30 "FATAL EXCEPTION" "$OUT/logcat.txt" > "$OUT/crash.txt"
+grep -n -i "homealert" "$OUT/logcat.txt" | tail -60 > "$OUT/app-log.txt"
+adb shell run-as $PKG cat shared_prefs/homealert.xml > "$OUT/prefs.xml"
+exit 0

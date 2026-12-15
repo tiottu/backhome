@@ -6,6 +6,8 @@ import android.location.Location;
 import android.location.LocationManager;
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebViewClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.Toast;
@@ -24,6 +26,18 @@ public class MapActivity extends Activity {
         WebSettings s = w.getSettings();
         s.setJavaScriptEnabled(true);
         s.setUserAgentString("BackHomeAlert/1.0 (personal Android app)");
+        // 보안: 폰 안의 파일·데이터에 접근하지 않고, 웹의 위치 요청도 받지 않는다
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setGeolocationEnabled(false);
+        // 보안: 앱에 든 지도 페이지 말고 다른 페이지로는 절대 이동하지 않는다
+        // (다른 페이지가 열리면 앱 기능(Android.*)에 손댈 수 있기 때문)
+        w.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+                return true;
+            }
+        });
         w.addJavascriptInterface(new Bridge(), "Android");
         try (InputStream in = getAssets().open("map.html")) {
             String html = new String(in.readAllBytes(), "UTF-8");
@@ -70,6 +84,8 @@ public class MapActivity extends Activity {
 
         @JavascriptInterface
         public void setRadius(int r) {
+            // 화면에 있는 값(300m~2km)만 받는다
+            if (r != 300 && r != 500 && r != 1000 && r != 2000) return;
             Alerts.prefs(MapActivity.this).edit().putInt("radius", r).apply();
         }
 
@@ -81,6 +97,8 @@ public class MapActivity extends Activity {
 
         @JavascriptInterface
         public void save(double lat, double lon) {
+            // 지구 위의 좌표가 아니면 저장하지 않는다
+            if (Double.isNaN(lat) || Double.isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) return;
             runOnUiThread(() -> {
                 Alerts.prefs(MapActivity.this).edit()
                         .putLong("lat", Double.doubleToLongBits(lat))

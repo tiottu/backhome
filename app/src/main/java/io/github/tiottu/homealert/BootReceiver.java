@@ -8,6 +8,8 @@ import android.content.Intent;
 public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent i) {
+        // 보안: 다른 앱이 보낸 가짜 신호는 무시하고, 진짜 재부팅 신호에만 반응한다
+        if (!Intent.ACTION_BOOT_COMPLETED.equals(i.getAction())) return;
         Alerts.schedule(c);
     }
 }

@@ -78,7 +78,8 @@ public class MainActivity extends Activity {
         boolean on = p.getBoolean("on", false);
         status.setText((Alerts.hasHome(this)
                 ? String.format(Locale.US, "집 저장됨 (%.4f, %.4f)", Double.longBitsToDouble(p.getLong("lat", 0)), Double.longBitsToDouble(p.getLong("lon", 0)))
-                : "아직 집을 저장하지 않았어요") + "\n알림: " + (on ? "켜짐" : "꺼짐"));
+                : "아직 집을 저장하지 않았어요") + "\n알림: " + (on ? "켜짐" : "꺼짐")
+                + (p.contains("err") ? "\n[오류 기록] " + p.getString("err", "") : ""));
         btnStart.setText("시작 시간: " + hm(p.getInt("start", 18 * 60)));
         btnEnd.setText("끝 시간: " + hm(p.getInt("end", 19 * 60)));
         btnRadius.setText("집 반경: " + p.getInt("radius", 1000) + "m (누르면 바뀜)");

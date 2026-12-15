@@ -48,23 +48,36 @@ public class AlarmActivity extends Activity {
         root.addView(ok, lp);
         setContentView(root);
 
-        Uri u = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-        ring = RingtoneManager.getRingtone(this, u);
-        if (ring != null) {
-            ring.setAudioAttributes(new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
-            ring.setLooping(true);
-            ring.play();
+        // 소리나 진동이 막혀도 화면은 떠야 하므로 각각 따로 감싼다. 오류는 메인 화면에 보이게 남긴다.
+        try {
+            Uri u = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+            if (u == null) u = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+            ring = RingtoneManager.getRingtone(this, u);
+            if (ring != null) {
+                ring.setAudioAttributes(new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+                ring.setLooping(true);
+                ring.play();
+            }
+        } catch (Throwable e) {
+            Alerts.prefs(this).edit().putString("err", "소리: " + e).apply();
         }
-        vib = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
-        vib.vibrate(VibrationEffect.createWaveform(new long[]{0, 800, 400}, 0));
+        try {
+            vib = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+            vib.vibrate(VibrationEffect.createWaveform(new long[]{0, 800, 400}, 0));
+        } catch (Throwable e) {
+            Alerts.prefs(this).edit().putString("err", "진동: " + e).apply();
+        }
     }
 
     @Override
     protected void onDestroy() {
-        if (ring != null) ring.stop();
-        if (vib != null) vib.cancel();
+        try {
+            if (ring != null) ring.stop();
+            if (vib != null) vib.cancel();
+        } catch (Throwable ignored) {
+        }
         super.onDestroy();
     }
 }

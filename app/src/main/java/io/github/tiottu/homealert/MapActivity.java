@@ -64,6 +64,16 @@ public class MapActivity extends Activity {
         }
 
         @JavascriptInterface
+        public int radius() {
+            return Alerts.prefs(MapActivity.this).getInt("radius", 1000);
+        }
+
+        @JavascriptInterface
+        public void setRadius(int r) {
+            Alerts.prefs(MapActivity.this).edit().putInt("radius", r).apply();
+        }
+
+        @JavascriptInterface
         public String here() {
             Location l = lastKnown();
             return l == null ? "" : String.format(Locale.US, "%f,%f", l.getLatitude(), l.getLongitude());

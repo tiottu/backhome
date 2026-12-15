@@ -3,21 +3,28 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;font-family:sans-serif}
-#m{position:absolute;left:0;right:0;top:0;bottom:64px;overflow:hidden;background:#e0e0e0;touch-action:none}
+#circ{position:absolute;z-index:4;box-sizing:border-box;border:2px solid #3949ab;background:rgba(57,73,171,.16);border-radius:50%;pointer-events:none;display:none}
+#rad{position:absolute;left:0;right:0;bottom:64px;height:52px;box-sizing:border-box;padding:6px 8px;background:#fffffff2;display:flex;gap:6px;align-items:center;border-top:1px solid #0001}
+#rad span{font-size:12px;color:#456;margin-right:2px;white-space:nowrap}
+#rad button{flex:1;height:38px;border-radius:10px;border:1.5px solid #3949ab;background:#fff;color:#3949ab;font-size:14px}
+#rad button.on{background:#3949ab;color:#fff;font-weight:bold}
+#m{position:absolute;left:0;right:0;top:0;bottom:116px;overflow:hidden;background:#e0e0e0;touch-action:none}
 #m img{position:absolute;width:256px;height:256px;user-select:none;-webkit-user-drag:none}
 #pin{position:absolute;z-index:5;margin:-30px 0 0 -14px;font-size:30px;line-height:30px;pointer-events:none;display:none}
 .b{position:absolute;right:10px;z-index:6;width:46px;height:46px;font-size:26px;border:0;border-radius:8px;background:#fff;box-shadow:0 1px 4px #0006}
 #hint{position:absolute;z-index:6;top:8px;left:8px;right:66px;background:#fffffff0;padding:7px 9px;border-radius:8px;font-size:14px;box-shadow:0 1px 4px #0004}
 #bar{position:absolute;left:0;right:0;bottom:0;height:64px;box-sizing:border-box;padding:8px;background:#fff;display:flex;gap:8px}
 #bar button{flex:1;font-size:16px;border:0;border-radius:8px;color:#fff}
-#attr{position:absolute;z-index:6;left:4px;bottom:68px;font-size:10px;color:#333;background:#fffa;padding:1px 4px}
+#attr{position:absolute;z-index:6;left:4px;bottom:120px;font-size:10px;color:#333;background:#fffa;padding:1px 4px}
 </style></head><body>
 <div id="m"></div>
+<div id="circ"></div>
 <div id="pin">&#128205;</div>
 <div id="hint">지도를 움직여 내릴 곳을 찾아서 눌러 주세요</div>
 <button class="b" style="top:8px" id="zi">+</button>
 <button class="b" style="top:62px" id="zo">&minus;</button>
 <div id="attr">&copy; OpenStreetMap &copy; CARTO</div>
+<div id="rad"><span>알릴 거리</span></div>
 <div id="bar">
   <button id="here" style="background:#546e7a">현재 위치</button>
   <button id="save" style="background:#1565c0">여기로 저장</button>
@@ -28,6 +35,20 @@ var lat = +P[0], lon = +P[1], z = +P[2];
 var sel = P[3] === '1' ? {lat: lat, lon: lon} : null;
 var m = document.getElementById('m'), pin = document.getElementById('pin'), hint = document.getElementById('hint');
 var imgs = {};
+var circ = document.getElementById('circ');
+var radius = Android.radius();
+var RADS = [300, 500, 1000, 2000], radBtns = [];
+(function () {
+  var box = document.getElementById('rad');
+  RADS.forEach(function (r) {
+    var b = document.createElement('button');
+    b.textContent = r >= 1000 ? (r / 1000) + 'km' : r + 'm';
+    b.onclick = function () { radius = r; Android.setRadius(r); mark(); draw(); };
+    box.appendChild(b); radBtns.push(b);
+  });
+})();
+function mark() { radBtns.forEach(function (b, i) { b.className = RADS[i] === radius ? 'on' : ''; }); }
+mark();
 function wx(lo, zz) { return (lo + 180) / 360 * 256 * Math.pow(2, zz); }
 function wy(la, zz) { var s = Math.sin(la * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256 * Math.pow(2, zz); }
 function ilon(x, zz) { return x / (256 * Math.pow(2, zz)) * 360 - 180; }
@@ -51,10 +72,16 @@ function draw() {
   }
   for (var k in imgs) if (!keep[k]) { m.removeChild(imgs[k]); delete imgs[k]; }
   if (sel) {
-    pin.style.display = 'block';
-    pin.style.left = Math.round(wx(sel.lon, z) - cx + w / 2) + 'px';
-    pin.style.top = Math.round(wy(sel.lat, z) - cy + h / 2) + 'px';
-  } else pin.style.display = 'none';
+    var px = Math.round(wx(sel.lon, z) - cx + w / 2), py = Math.round(wy(sel.lat, z) - cy + h / 2);
+    pin.style.display = 'block'; pin.style.left = px + 'px'; pin.style.top = py + 'px';
+    // 반경 원: 미터를 화면 픽셀로 바꾼다 (확대 단계와 위도에 따라 달라진다)
+    var mpp = 156543.03392 * Math.cos(sel.lat * Math.PI / 180) / Math.pow(2, z);
+    var rp = radius / mpp;
+    circ.style.display = 'block';
+    circ.style.width = circ.style.height = Math.round(rp * 2) + 'px';
+    circ.style.left = Math.round(px - rp) + 'px';
+    circ.style.top = Math.round(py - rp) + 'px';
+  } else { pin.style.display = 'none'; circ.style.display = 'none'; }
 }
 function clampLat() { lat = Math.max(-84, Math.min(84, lat)); }
 var ptr = {}, moved = false, startD = 1, startZ = 15;

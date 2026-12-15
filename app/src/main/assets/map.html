@@ -23,7 +23,7 @@ html,body{margin:0;height:100%;overflow:hidden;font-family:sans-serif}
 <div id="hint">지도를 움직여 내릴 곳을 찾아서 눌러 주세요</div>
 <button class="b" style="top:8px" id="zi">+</button>
 <button class="b" style="top:62px" id="zo">&minus;</button>
-<div id="attr">&copy; OpenStreetMap &copy; CARTO</div>
+<div id="attr">&copy; OpenStreetMap</div>
 <div id="rad"><span>알릴 거리</span></div>
 <div id="bar">
   <button id="here" style="background:#546e7a">현재 위치</button>
@@ -43,10 +43,20 @@ var RADS = [300, 500, 1000, 2000], radBtns = [];
   RADS.forEach(function (r) {
     var b = document.createElement('button');
     b.textContent = r >= 1000 ? (r / 1000) + 'km' : r + 'm';
-    b.onclick = function () { radius = r; Android.setRadius(r); mark(); draw(); };
+    b.onclick = function () { radius = r; Android.setRadius(r); mark(); fit(); draw(); };
     box.appendChild(b); radBtns.push(b);
   });
 })();
+// 반경 원이 화면에 다 들어오도록 확대 단계를 고른다
+function fit() {
+  if (!sel) return;
+  var lim = Math.min(m.clientWidth, m.clientHeight) * 0.85;
+  for (var zz = 18; zz >= 3; zz--) {
+    var mpp = 156543.03392 * Math.cos(sel.lat * Math.PI / 180) / Math.pow(2, zz);
+    if (radius / mpp * 2 <= lim) { z = zz; break; }
+  }
+  lat = sel.lat; lon = sel.lon;
+}
 function mark() { radBtns.forEach(function (b, i) { b.className = RADS[i] === radius ? 'on' : ''; }); }
 mark();
 function wx(lo, zz) { return (lo + 180) / 360 * 256 * Math.pow(2, zz); }
@@ -64,7 +74,7 @@ function draw() {
     var im = imgs[id];
     if (!im) {
       im = new Image();
-      im.src = 'https://' + 'abcd'.charAt(Math.abs(x + y) % 4) + '.basemaps.cartocdn.com/rastertiles/voyager/' + z + '/' + (((x % n) + n) % n) + '/' + y + '@2x.png';
+      im.src = 'https://tile.openstreetmap.org/' + z + '/' + (((x % n) + n) % n) + '/' + y + '.png';
       m.appendChild(im); imgs[id] = im;
     }
     im.style.left = Math.round(x * 256 - cx + w / 2) + 'px';
@@ -126,12 +136,13 @@ document.getElementById('here').onclick = function () {
   var s = Android.here();
   if (!s) { hint.textContent = '현재 위치를 못 찾았어요. 지도를 눌러 직접 골라 주세요'; return; }
   var a = s.split(','); lat = +a[0]; lon = +a[1]; z = 16; sel = {lat: lat, lon: lon};
-  hint.textContent = '지금 있는 곳에 핀을 꽂았어요'; draw();
+  hint.textContent = '지금 있는 곳에 핀을 꽂았어요'; fit(); draw();
 };
 document.getElementById('save').onclick = function () {
   if (!sel) { hint.textContent = '먼저 지도를 눌러 핀을 꽂아 주세요'; return; }
   Android.save(sel.lat, sel.lon);
 };
 window.addEventListener('resize', draw);
+fit();
 draw();
 </script></body></html>

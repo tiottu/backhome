@@ -37,13 +37,16 @@ public class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(48, 48, 48, 48);
-        setContentView(root);
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(root);
+        setContentView(sv);
 
         status = new TextView(this);
         status.setTextSize(18);
         root.addView(status);
 
-        root.addView(button("① 지금 있는 곳을 '내릴 곳'으로 저장 (역이나 집 앞에서)", v -> saveHome()));
+        root.addView(button("① 지도에서 내릴 곳 고르기", v -> startActivity(new Intent(this, MapActivity.class))));
+        root.addView(button("지금 있는 곳을 내릴 곳으로 저장", v -> saveHome()));
         btnStart = button("", v -> pickTime("start"));
         btnEnd = button("", v -> pickTime("end"));
         btnRadius = button("", v -> {
@@ -65,6 +68,12 @@ public class MainActivity extends Activity {
         if (p.getBoolean("on", false) && Alerts.hasHome(this) && hasLocation()) startWatch();
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refresh(); // 지도에서 돌아오면 저장된 위치를 다시 보여준다
+    }
+
     private Button button(String text, android.view.View.OnClickListener l) {
         Button x = new Button(this);
         x.setText(text);
@@ -77,8 +86,8 @@ public class MainActivity extends Activity {
     private void refresh() {
         boolean on = p.getBoolean("on", false);
         status.setText((Alerts.hasHome(this)
-                ? String.format(Locale.US, "집 저장됨 (%.4f, %.4f)", Double.longBitsToDouble(p.getLong("lat", 0)), Double.longBitsToDouble(p.getLong("lon", 0)))
-                : "아직 집을 저장하지 않았어요") + "\n알림: " + (on ? "켜짐" : "꺼짐")
+                ? String.format(Locale.US, "내릴 곳 저장됨 (%.4f, %.4f)", Double.longBitsToDouble(p.getLong("lat", 0)), Double.longBitsToDouble(p.getLong("lon", 0)))
+                : "아직 내릴 곳을 정하지 않았어요") + "\n알림: " + (on ? "켜짐" : "꺼짐")
                 + (p.contains("err") ? "\n[오류 기록] " + p.getString("err", "") : ""));
         btnStart.setText("시작 시간: " + hm(p.getInt("start", 18 * 60)));
         btnEnd.setText("끝 시간: " + hm(p.getInt("end", 19 * 60)));

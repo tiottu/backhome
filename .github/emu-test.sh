@@ -48,6 +48,13 @@ sleep 20
 for i in 1 2 3 4; do adb emu geo fix 126.978 37.5719; sleep 25; done
 shot s4_near
 adb shell dumpsys notification --noredact > "$OUT/notif_all.txt"
+# 지도 화면: 열어서 사진을 찍고, 가운데를 눌러 핀을 꽂고, 저장한다
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity; sleep 4
+tap "지도에서"; sleep 8; shot s5_map
+adb shell input tap 160 300; sleep 2; shot s6_pin
+adb shell input tap 250 610; sleep 3; shot s7_after_save
+adb shell run-as $PKG cat shared_prefs/homealert.xml > "$OUT/prefs_after_map.xml"
 grep -n -i -B2 -A8 "homealert" "$OUT/notif_all.txt" | head -80 > "$OUT/notif.txt"
 adb logcat -d > "$OUT/logcat.txt"
 grep -n -A30 "FATAL EXCEPTION" "$OUT/logcat.txt" > "$OUT/crash.txt"

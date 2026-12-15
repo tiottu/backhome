@@ -70,10 +70,11 @@ public class WatchService extends Service implements LocationListener {
             if (nearMode) {
                 if (gps) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 15_000, 0, this);
                 if (net) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 15_000, 0, this);
-            } else if (net) {
-                lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 60_000, 100, this);
-            } else if (gps) {
-                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 60_000, 100, this);
+            } else {
+                // 멀 때: 기지국·와이파이 위치는 1분마다, GPS 는 아주 드물게(3분) 같이 쓴다
+                // (기지국 위치가 안 오는 폰에서도 놓치지 않게)
+                if (net) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 60_000, 100, this);
+                if (gps) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 180_000, 200, this);
             }
         } catch (SecurityException e) {
             finish(); // 위치 허용이 빠졌다

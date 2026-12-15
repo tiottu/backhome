@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;font-family:sans-serif}
+#m{position:absolute;left:0;right:0;top:0;bottom:64px;overflow:hidden;background:#e0e0e0;touch-action:none}
+#m img{position:absolute;width:256px;height:256px;user-select:none;-webkit-user-drag:none}
+#pin{position:absolute;z-index:5;margin:-30px 0 0 -14px;font-size:30px;line-height:30px;pointer-events:none;display:none}
+.b{position:absolute;right:10px;z-index:6;width:46px;height:46px;font-size:26px;border:0;border-radius:8px;background:#fff;box-shadow:0 1px 4px #0006}
+#hint{position:absolute;z-index:6;top:8px;left:8px;right:66px;background:#fffffff0;padding:7px 9px;border-radius:8px;font-size:14px;box-shadow:0 1px 4px #0004}
+#bar{position:absolute;left:0;right:0;bottom:0;height:64px;box-sizing:border-box;padding:8px;background:#fff;display:flex;gap:8px}
+#bar button{flex:1;font-size:16px;border:0;border-radius:8px;color:#fff}
+#attr{position:absolute;z-index:6;left:4px;bottom:68px;font-size:10px;color:#333;background:#fffa;padding:1px 4px}
+</style></head><body>
+<div id="m"></div>
+<div id="pin">&#128205;</div>
+<div id="hint">지도를 움직여 내릴 곳을 찾아서 눌러 주세요</div>
+<button class="b" style="top:8px" id="zi">+</button>
+<button class="b" style="top:62px" id="zo">&minus;</button>
+<div id="attr">&copy; OpenStreetMap</div>
+<div id="bar">
+  <button id="here" style="background:#546e7a">현재 위치</button>
+  <button id="save" style="background:#1565c0">여기로 저장</button>
+</div>
+<script>
+var P = Android.init().split(',');
+var lat = +P[0], lon = +P[1], z = +P[2];
+var sel = P[3] === '1' ? {lat: lat, lon: lon} : null;
+var m = document.getElementById('m'), pin = document.getElementById('pin'), hint = document.getElementById('hint');
+var imgs = {};
+function wx(lo, zz) { return (lo + 180) / 360 * 256 * Math.pow(2, zz); }
+function wy(la, zz) { var s = Math.sin(la * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256 * Math.pow(2, zz); }
+function ilon(x, zz) { return x / (256 * Math.pow(2, zz)) * 360 - 180; }
+function ilat(y, zz) { var n = Math.PI - 2 * Math.PI * y / (256 * Math.pow(2, zz)); return 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))); }
+function draw() {
+  var w = m.clientWidth, h = m.clientHeight, cx = wx(lon, z), cy = wy(lat, z), n = Math.pow(2, z);
+  var x0 = Math.floor((cx - w / 2) / 256), x1 = Math.floor((cx + w / 2) / 256);
+  var y0 = Math.floor((cy - h / 2) / 256), y1 = Math.floor((cy + h / 2) / 256);
+  var keep = {};
+  for (var x = x0; x <= x1; x++) for (var y = y0; y <= y1; y++) {
+    if (y < 0 || y >= n) continue;
+    var id = z + '/' + x + '/' + y; keep[id] = 1;
+    var im = imgs[id];
+    if (!im) {
+      im = new Image();
+      im.src = 'https://tile.openstreetmap.org/' + z + '/' + (((x % n) + n) % n) + '/' + y + '.png';
+      m.appendChild(im); imgs[id] = im;
+    }
+    im.style.left = Math.round(x * 256 - cx + w / 2) + 'px';
+    im.style.top = Math.round(y * 256 - cy + h / 2) + 'px';
+  }
+  for (var k in imgs) if (!keep[k]) { m.removeChild(imgs[k]); delete imgs[k]; }
+  if (sel) {
+    pin.style.display = 'block';
+    pin.style.left = Math.round(wx(sel.lon, z) - cx + w / 2) + 'px';
+    pin.style.top = Math.round(wy(sel.lat, z) - cy + h / 2) + 'px';
+  } else pin.style.display = 'none';
+}
+function clampLat() { lat = Math.max(-84, Math.min(84, lat)); }
+var ptr = {}, moved = false, startD = 1, startZ = 15;
+function dist() { var k = Object.keys(ptr); var a = ptr[k[0]], b = ptr[k[1]]; return Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)); }
+m.addEventListener('pointerdown', function (e) {
+  m.setPointerCapture(e.pointerId);
+  ptr[e.pointerId] = {x: e.clientX, y: e.clientY};
+  if (Object.keys(ptr).length === 1) moved = false;
+  if (Object.keys(ptr).length === 2) { startD = dist(); startZ = z; moved = true; }
+});
+m.addEventListener('pointermove', function (e) {
+  var p = ptr[e.pointerId]; if (!p) return;
+  var cnt = Object.keys(ptr).length;
+  if (cnt === 1) {
+    var dx = e.clientX - p.x, dy = e.clientY - p.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+    lon = ilon(wx(lon, z) - dx, z); lat = ilat(wy(lat, z) - dy, z); clampLat();
+    p.x = e.clientX; p.y = e.clientY; draw();
+  } else if (cnt === 2) {
+    p.x = e.clientX; p.y = e.clientY;
+    var nz = Math.max(3, Math.min(18, Math.round(startZ + Math.log(dist() / startD) / Math.LN2)));
+    if (nz !== z) { z = nz; draw(); }
+  }
+});
+function up(e) {
+  var p = ptr[e.pointerId]; if (!p) return;
+  var single = Object.keys(ptr).length === 1;
+  delete ptr[e.pointerId];
+  if (single && !moved && e.type === 'pointerup') {
+    var r = m.getBoundingClientRect();
+    var w = m.clientWidth, h = m.clientHeight;
+    sel = {lon: ilon(wx(lon, z) + (e.clientX - r.left - w / 2), z), lat: ilat(wy(lat, z) + (e.clientY - r.top - h / 2), z)};
+    hint.textContent = '핀을 꽂았어요. 맞으면 아래 [여기로 저장]을 눌러 주세요';
+    draw();
+  }
+}
+m.addEventListener('pointerup', up);
+m.addEventListener('pointercancel', up);
+document.getElementById('zi').onclick = function () { if (z < 18) { z++; draw(); } };
+document.getElementById('zo').onclick = function () { if (z > 3) { z--; draw(); } };
+document.getElementById('here').onclick = function () {
+  var s = Android.here();
+  if (!s) { hint.textContent = '현재 위치를 못 찾았어요. 지도를 눌러 직접 골라 주세요'; return; }
+  var a = s.split(','); lat = +a[0]; lon = +a[1]; z = 16; sel = {lat: lat, lon: lon};
+  hint.textContent = '지금 있는 곳에 핀을 꽂았어요'; draw();
+};
+document.getElementById('save').onclick = function () {
+  if (!sel) { hint.textContent = '먼저 지도를 눌러 핀을 꽂아 주세요'; return; }
+  Android.save(sel.lat, sel.lon);
+};
+window.addEventListener('resize', draw);
+draw();
+</script></body></html>

@@ -30,6 +30,52 @@ final class Alerts {
     static final String ACT_START = "io.github.tiottu.homealert.START";
     static final String ACT_STOP = "io.github.tiottu.homealert.STOP";
     static final String ACT_DISMISS = "io.github.tiottu.homealert.DISMISS";
+    static final String ACT_CHECK = "io.github.tiottu.homealert.CHECK";
+    static final String INFO_CHANNEL = "info_v1";
+
+    /** 위치를 '항상 허용' 했는지. 아니면 화면이 꺼진 동안 위치를 받을 수 없다. */
+    static boolean hasBgLocation(Context c) {
+        if (android.os.Build.VERSION.SDK_INT < 29) return true;
+        return c.checkSelfPermission(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** 동작 기록 (폰 안에만 저장, 최근 60줄). 좌표는 남기지 않고 집까지 거리만 남긴다. */
+    static void log(Context c, String msg) {
+        SharedPreferences p = prefs(c);
+        String t = new java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
+        String all = t + "  " + msg + "\n" + p.getString("log", "");
+        int idx = 0;
+        for (int lines = 0; lines < 60; lines++) {
+            int nl = all.indexOf('\n', idx);
+            if (nl < 0) { idx = -1; break; }
+            idx = nl + 1;
+        }
+        if (idx > 0 && idx < all.length()) all = all.substring(0, idx);
+        p.edit().putString("log", all).apply();
+    }
+
+    /**
+     * 안전장치 점검 알람 (2분 뒤). 폰이 잠들어도 깨워서 확인한다.
+     * - 위치가 한동안 안 오면 GPS 로 바꾼다
+     * - 위치 확인 서비스가 꺼져 있으면(절전 기능이 끈 경우 등) 다시 켠다
+     */
+    static void scheduleCheck(Context c) {
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        long at = android.os.SystemClock.elapsedRealtime() + 120_000;
+        try {
+            am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, bcast(c, ACT_CHECK));
+        } catch (Throwable e) {
+            try {
+                am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, bcast(c, ACT_CHECK));
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    static void cancelCheck(Context c) {
+        c.getSystemService(AlarmManager.class).cancel(bcast(c, ACT_CHECK));
+    }
 
     static String todayKey() {
         Calendar n = Calendar.getInstance();
@@ -96,6 +142,23 @@ final class Alerts {
         AlarmManager am = c.getSystemService(AlarmManager.class);
         am.cancel(bcast(c, ACT_START));
         am.cancel(bcast(c, ACT_STOP));
+        am.cancel(bcast(c, ACT_CHECK));
+    }
+
+    /** '항상 허용'이 아니라서 화면이 꺼지면 위치를 못 받는다고 알린다. */
+    static void warnNoBg(Context c) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel(INFO_CHANNEL, "설정 안내", NotificationManager.IMPORTANCE_DEFAULT));
+        PendingIntent pi = PendingIntent.getActivity(c, 2, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        String text = "위치를 '항상 허용'으로 바꿔야 화면이 꺼져 있어도 집 도착 알람이 울려요.";
+        nm.notify(3, new Notification.Builder(c, INFO_CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("집 도착 알림: 위치 설정이 필요해요")
+                .setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build());
     }
 
     /** 지금이 알릴 시간대인지 (자정을 넘기는 시간대도 된다). 시간은 분 단위(0~1439). */

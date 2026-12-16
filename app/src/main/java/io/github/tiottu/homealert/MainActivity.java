@@ -90,6 +90,12 @@ public class MainActivity extends Activity {
         st.addView(text(on
                 ? "정한 시간 동안만 위치를 확인하고, 집에 가까워지면 크게 알려드려요."
                 : "집과 시간을 정한 뒤 켜 주세요.", 14, GRAY, false), topMargin(4));
+        if (on && !Alerts.hasBgLocation(this)) {
+            TextView warn = text("⚠ 위치가 '항상 허용'이 아니에요. 화면이 꺼지면 위치를 못 받아 알람이 안 울려요. 눌러서 고쳐 주세요.",
+                    14, Color.parseColor("#C62828"), true);
+            warn.setOnClickListener(v -> openAppSettings());
+            st.addView(warn, topMargin(8));
+        }
         Button toggle = big(on ? "알림 끄기" : "알림 켜기", on ? GRAY : GREEN, v -> toggle());
         st.addView(toggle, boxLp(-1, 56, 14));
         content.addView(st);
@@ -157,6 +163,25 @@ public class MainActivity extends Activity {
             content.addView(e, topMargin(8));
             content.addView(text("(누르면 지워져요)", 11, GRAY, false));
         }
+
+        // 최근 동작 기록 (폰 안에만 저장. 좌표는 없고 집까지 거리만)
+        LinearLayout lg = card();
+        lg.addView(text("최근 동작 기록", 16, INK, true));
+        lg.addView(text("알람이 늦거나 안 울렸을 때 원인을 볼 수 있어요. 이 폰 안에만 저장돼요.", 12, GRAY, false), topMargin(2));
+        String log = p.getString("log", "");
+        TextView lt = text(log.isEmpty() ? "아직 기록이 없어요" : log.trim(), 11, INK, false);
+        lt.setTypeface(Typeface.MONOSPACE);
+        lt.setTextIsSelectable(true);
+        lg.addView(lt, topMargin(8));
+        if (!log.isEmpty()) {
+            lg.addView(link("기록 지우기", v -> {
+                p.edit().remove("log").apply();
+                build();
+            }), boxLp(-1, 44, 4));
+        }
+        LinearLayout.LayoutParams lgp = new LinearLayout.LayoutParams(-1, -2);
+        lgp.topMargin = dp(8);
+        content.addView(lg, lgp);
 
         ScrollView sv = new ScrollView(this);
         sv.addView(content);
@@ -374,6 +399,7 @@ public class MainActivity extends Activity {
     private void toggle() {
         if (p.getBoolean("on", false)) {
             p.edit().putBoolean("on", false).apply();
+            Alerts.log(this, "알림 끔");
             Alerts.cancel(this);
             stopService(new Intent(this, WatchService.class));
             AlarmPlayer.stop(this);
@@ -386,7 +412,19 @@ public class MainActivity extends Activity {
                 askPermissions();
                 return;
             }
+            if (!Alerts.hasBgLocation(this)) {
+                // '앱 사용 중에만 허용'이면 화면이 꺼진 동안 위치가 안 와서 알람이 안 울린다 → 켜기 전에 고치게 한다
+                new android.app.AlertDialog.Builder(this)
+                        .setTitle("위치를 '항상 허용'으로 바꿔 주세요")
+                        .setMessage("지금은 '앱 사용 중에만 허용'이라서, 화면이 꺼져 있으면 위치를 받지 못해 집에 도착해도 알람이 울리지 않아요.\n\n"
+                                + "설정 화면에서 권한 → 위치 → '항상 허용'을 골라 주세요.")
+                        .setPositiveButton("설정 열기", (d, w) -> openAppSettings())
+                        .setNegativeButton("닫기", null)
+                        .show();
+                return;
+            }
             p.edit().putBoolean("on", true).remove("err").apply();
+            Alerts.log(this, "알림 켬");
             Alerts.schedule(this); // 시간대가 되면 알아서 시작한다 (지금이 시간대면 몇 초 뒤)
         }
         build();

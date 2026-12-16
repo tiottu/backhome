@@ -50,7 +50,7 @@ tap "알림 켜기"; sleep 6; shot s3_toggled
 echo "after toggle, process:" >> "$OUT/steps.txt"; adb shell pidof $PKG >> "$OUT/steps.txt"
 sleep 20
 adb shell dumpsys location > "$OUT/location_far.txt"
-for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
   adb emu geo fix 126.978 37.5719; sleep 20
   if [ $i -eq 2 ]; then adb shell dumpsys location > "$OUT/location_near.txt"; fi
 done
@@ -70,6 +70,11 @@ tap "지도에서"; sleep 8; shot s5_map
 adb shell input tap 160 300; sleep 2; shot s6_pin
 adb shell input tap 250 610; sleep 3; shot s7_after_save
 adb shell run-as $PKG cat shared_prefs/homealert.xml > "$OUT/prefs_after_map.xml"
+# '항상 허용'을 빼면: 경고가 보이고, 켜기를 누르면 안내 창이 떠야 한다
+adb shell pm revoke $PKG android.permission.ACCESS_BACKGROUND_LOCATION
+adb shell am start -n $PKG/.MainActivity; sleep 4; shot s8_nobg_warning
+tap "알림 끄기"; sleep 2
+tap "알림 켜기"; sleep 2; shot s9_nobg_dialog
 grep -n -i -B2 -A8 "homealert" "$OUT/notif_all.txt" | head -80 > "$OUT/notif.txt"
 adb logcat -d > "$OUT/logcat.txt"
 grep -n -A30 "FATAL EXCEPTION" "$OUT/logcat.txt" > "$OUT/crash.txt"

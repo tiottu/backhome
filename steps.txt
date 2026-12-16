@@ -1,0 +1,11 @@
+Performing Streamed Install
+Success
+tap '으로 저장' -> '160 448' (try 1)
+tap '알림 켜기' -> '160 240' (try 1)
+after toggle, process:
+3234
+tap '시험 알림' -> '' (try 1)
+tap '시험 알림' -> '160 582' (try 2)
+tap '지도에서' -> '160 414' (try 1)
+tap '알림 끄기' -> '160 326' (try 1)
+tap '알림 켜기' -> '160 240' (try 1)

@@ -1,0 +1,4 @@
+61937:12-16 01:05:58.601  3234  3234 I HomeAlert: alarm start
+65685:12-16 01:08:58.608  3234  3234 I HomeAlert: alarm stop
+68570:12-16 01:09:45.511  6633  6633 I HomeAlert: alarm start
+68916:12-16 01:09:49.675  6633  6633 I HomeAlert: alarm stop
